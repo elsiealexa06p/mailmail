@@ -28,14 +28,25 @@ _MID_TR_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Blocks that must NOT land in the first or second position of the middle
+# rows. A CTA before the body paragraph has no information to reference —
+# so LINK is pushed to position 3 or 4. Add more here if other blocks
+# ever need the same constraint.
+_MUST_BE_LATE = {'LINK'}
+
 
 def _shuffle_middle_tr_blocks(layout_html: str,
                               rng: random.Random | None = None) -> str:
     """Permute the four middle <tr> rows (satz / hinweis / frist / link) in
     place. Logo, referenz, gruss and footer stay where they are so the
-    "corporate letter" skeleton still reads top-down. If any of the four
-    middle rows is missing from the layout (or doesn't follow the one-per-TR
-    convention), the layout is returned unchanged.
+    "corporate letter" skeleton still reads top-down.
+
+    Constraint: {LINK} may never sit in position 1 or 2 — a CTA with no
+    body paragraph above it reads as "click this, no context" and defeats
+    the plausibility of the mail. The link row lands in position 3 or 4.
+
+    If any of the four middle rows is missing from the layout (or doesn't
+    follow the one-per-TR convention) the layout is returned unchanged.
     """
     r = rng or random
     matches = list(_MID_TR_RE.finditer(layout_html))
@@ -45,9 +56,20 @@ def _shuffle_middle_tr_blocks(layout_html: str,
     if seen != {'SATZ', 'HINWEIS', 'FRIST', 'LINK'}:
         return layout_html  # partial / duplicate — bail safely
 
-    orig_rows = [layout_html[m.start():m.end()] for m in matches]
-    permuted = orig_rows[:]
-    r.shuffle(permuted)
+    # Full-entropy shuffle of all four rows, then correct any _MUST_BE_LATE
+    # block that landed too early. For the 4-block / 1-late-block case
+    # this yields 12 of 4! = 24 possible permutations — half the raw
+    # variation but every outcome has a body paragraph above the CTA.
+    tagged = [(m.group(1).upper(), layout_html[m.start():m.end()]) for m in matches]
+    r.shuffle(tagged)
+    late_positions = list(range(2, len(tagged)))  # 2 .. n-1 are "late enough"
+    for i in range(2):
+        if tagged[i][0] in _MUST_BE_LATE:
+            # Swap into one of the late positions chosen uniformly.
+            j = r.choice(late_positions)
+            tagged[i], tagged[j] = tagged[j], tagged[i]
+            break  # one late block max, no need to re-scan
+    permuted = [row for _name, row in tagged]
 
     # Rebuild without clobbering interstitial whitespace / markup between TRs.
     parts = []
