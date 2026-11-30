@@ -1,20 +1,18 @@
 {% extends "base.html" %}
-{% from "_components.html" import drawer %}
 {% block title %} — Kampagnen{% endblock %}
 {% block content %}
 <div class="page-header">
     <h1>Kampagnen</h1>
-    <button class="btn btn-primary btn-sm"
-            hx-get="/campaigns/new/panel"
-            hx-target="#campaign-drawer .drawer-body"
-            hx-swap="innerHTML"
-            onclick="openDrawer('campaign-drawer'); document.getElementById('campaign-drawer-title').textContent='Neue Kampagne'">
-        + Neue Kampagne
-    </button>
+    <div class="btn-group">
+        <label class="flex items-center gap-xs text-xs muted" style="font-weight:400;text-transform:none;letter-spacing:0;cursor:pointer;margin:0">
+            <input type="checkbox" id="help-toggle" style="margin:0" onchange="toggleHelp(this.checked)">
+            <span>Hilfetexte anzeigen</span>
+        </label>
+    </div>
 </div>
 
 {% if campaigns %}
-<div class="card" hx-get="/campaigns/table" hx-trigger="every 3s" hx-swap="innerHTML">
+<div class="card" id="camp-table-card" hx-get="/campaigns/table" hx-trigger="every 3s" hx-swap="innerHTML">
     <div class="card-header">
         <h3>Kampagnen <span class="count">{{ campaigns|length }}</span></h3>
     </div>
@@ -46,13 +44,10 @@
             <td style="color:var(--green);font-weight:500">{{ "{:,}".format(c.sent or 0) }}</td>
             <td>{{ "{:,}".format(c.speed) ~ "/h" if c.speed else "—" }}</td>
             <td class="text-nowrap">
-                <button class="btn btn-secondary btn-xs"
-                        hx-get="/campaigns/{{ c.id }}/panel"
-                        hx-target="#campaign-drawer .drawer-body"
-                        hx-swap="innerHTML"
-                        onclick="openDrawer('campaign-drawer'); document.getElementById('campaign-drawer-title').textContent='{{ c.name|e }}'">
+                <a href="#camp-{{ c.id }}" class="btn btn-secondary btn-xs"
+                   onclick="var d=document.getElementById('camp-{{ c.id }}');if(d){d.open=true;setTimeout(function(){d.scrollIntoView({behavior:'smooth',block:'start'})},40)}">
                     Bearbeiten
-                </button>
+                </a>
                 {% if not c.running %}
                 <form method="post" action="/campaigns/{{ c.id }}/start" style="display:inline">
                     <button class="btn btn-success btn-xs">Starten</button>
@@ -68,23 +63,63 @@
         </tbody>
     </table>
 </div>
+
+<div id="campaigns-edit-area" class="mt-md">
+    {% for c in campaigns %}
+    <details id="camp-{{ c.id }}" {% if loop.first %}open{% endif %}>
+        <summary>
+            {{ c.name }}
+            <span class="ml-auto flex items-center gap-sm">
+                <span class="badge badge-{{ 'running' if c.running else c.status|lower }}">{{ c.status }}</span>
+                <span class="muted text-xs">{{ c.smtp_list_name or '—' }} · {{ c.lead_list_name or '—' }}</span>
+            </span>
+        </summary>
+        <div class="details-body">
+            {% include "_campaign_panel.html" %}
+        </div>
+    </details>
+    {% endfor %}
+</div>
+
 {% else %}
 <div class="card">
     <div class="empty-state">
         <div class="icon">&#9654;</div>
-        <p>Noch keine Kampagnen angelegt.</p>
-        <p class="mt-md">
-            <button class="btn btn-primary btn-sm"
-                    hx-get="/campaigns/new/panel"
-                    hx-target="#campaign-drawer .drawer-body"
-                    hx-swap="innerHTML"
-                    onclick="openDrawer('campaign-drawer'); document.getElementById('campaign-drawer-title').textContent='Neue Kampagne'">
-                Erste Kampagne anlegen
-            </button>
-        </p>
+        <p>Noch keine Kampagnen angelegt. Unten eine erste erstellen.</p>
     </div>
 </div>
 {% endif %}
 
-{{ drawer('campaign-drawer', title='Kampagne bearbeiten') }}
+<details id="campaign-new" {% if not campaigns %}open{% endif %} class="mt-md">
+    <summary>+ Neue Kampagne erstellen</summary>
+    <div class="details-body">
+        {% include "_campaign_new_panel.html" %}
+    </div>
+</details>
+
+<script>
+// Erklärungs-Toggle: zeigt / versteckt alle .form-help Hilfetexte auf
+// der Seite. Entscheidung wird pro Browser in localStorage persistiert.
+(function(){
+    var KEY = 'postwerk-help-visible';
+    var checkbox = document.getElementById('help-toggle');
+    if (!checkbox) return;
+    var saved = false;
+    try { saved = localStorage.getItem(KEY) === '1'; } catch(e){}
+    checkbox.checked = saved;
+    window.toggleHelp = function(on){
+        document.body.classList.toggle('hide-help', !on);
+        try { localStorage.setItem(KEY, on ? '1' : '0'); } catch(e){}
+    };
+    window.toggleHelp(saved);
+})();
+
+// Beim HTMX-Swap der Live-Tabelle alle 3s bleibt die Edit-Area darunter
+// stehen — nur der #camp-table-card wird neu befüllt. Wir brauchen den
+// Scroll-to-details Handler nicht neu zu binden, der sitzt auf den <a>-Tags
+// die der Server mitrendert.
+</script>
+<style>
+.hide-help .form-help { display: none; }
+</style>
 {% endblock %}

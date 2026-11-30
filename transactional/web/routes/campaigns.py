@@ -987,27 +987,55 @@ async def reset_image_stats(request: Request, cid: int):
 
 @router.get("/campaigns/table", response_class=HTMLResponse)
 async def campaigns_table(request: Request):
+    """Live-polling table partial. MUST stay in sync with the markup in
+    campaigns.html's initial render — otherwise the UI mutates after
+    3 seconds (status column disappears, labels revert to English,
+    jump-to-edit links break)."""
     db = request.app.state.db
     uid = request.state.user['id']
     campaigns = [_enrich(db, dict(c)) for c in db.get_campaigns(uid)]
-    html = f'<div class="card-header"><h3>Campaigns <span class="count">{len(campaigns)}</span></h3></div>'
-    html += '<table><thead><tr><th>Name</th><th>SMTP</th><th>Leads</th><th>Progress</th><th>Total</th><th>Sent</th><th>Speed</th><th></th></tr></thead><tbody>'
+    html = (f'<div class="card-header"><h3>Kampagnen '
+            f'<span class="count">{len(campaigns)}</span></h3></div>')
+    html += ('<table><thead><tr>'
+             '<th>Name</th><th>Status</th><th>SMTP-Liste</th>'
+             '<th>Lead-Liste</th><th>Fortschritt</th><th>Gesamt</th>'
+             '<th>Versendet</th><th>Geschwindigkeit</th><th></th>'
+             '</tr></thead><tbody>')
     for c in campaigns:
         bg = ' style="background:var(--green-light)"' if c["running"] else ""
         speed = f'{c["speed"]:,}/h' if c["speed"] else "—"
-        start_dis = ' disabled' if c["running"] else ''
-        pause_dis = '' if c["running"] else ' disabled'
-        btn = (f'<form method="post" action="/campaigns/{c["id"]}/start" style="display:inline">'
-               f'<button class="btn btn-success btn-xs"{start_dis}>Start</button></form>'
-               f'<form method="post" action="/campaigns/{c["id"]}/stop" style="display:inline">'
-               f'<button class="btn btn-danger btn-xs"{pause_dis}>Pause</button></form>')
-        html += (f'<tr{bg}><td style="font-weight:500">{c["name"]}</td>'
-                 f'<td style="font-size:12px">{c["smtp_list_name"]}</td>'
-                 f'<td style="font-size:12px">{c["lead_list_name"]}</td>'
-                 f'<td style="min-width:100px"><div class="progress"><div class="progress-bar" style="width:{c["pct"]}%">{c["pct"]}%</div></div></td>'
-                 f'<td>{c.get("total_leads",0) or 0:,}</td>'
-                 f'<td style="color:var(--green)">{c.get("sent",0) or 0:,}</td>'
-                 f'<td>{speed}</td><td style="white-space:nowrap">{btn}</td></tr>')
+        status = c["status"]
+        status_class = "running" if c["running"] else str(status).lower()
+        if c["running"]:
+            action = (f'<form method="post" action="/campaigns/{c["id"]}/stop" '
+                      f'style="display:inline">'
+                      f'<button class="btn btn-danger btn-xs">Pausieren</button></form>')
+        else:
+            action = (f'<form method="post" action="/campaigns/{c["id"]}/start" '
+                      f'style="display:inline">'
+                      f'<button class="btn btn-success btn-xs">Starten</button></form>')
+        edit_link = (f'<a href="#camp-{c["id"]}" class="btn btn-secondary btn-xs" '
+                     f'onclick="var d=document.getElementById(\'camp-{c["id"]}\');'
+                     f'if(d){{d.open=true;setTimeout(function(){{d.scrollIntoView'
+                     f'({{behavior:\'smooth\',block:\'start\'}})}},40)}}">'
+                     f'Bearbeiten</a>')
+        html += (
+            f'<tr{bg}>'
+            f'<td style="font-weight:500">{c["name"]}</td>'
+            f'<td><span class="badge badge-{status_class}">{status}</span></td>'
+            f'<td class="text-sm">{c["smtp_list_name"]}</td>'
+            f'<td class="text-sm">{c["lead_list_name"]}</td>'
+            f'<td style="min-width:120px">'
+            f'<div class="progress">'
+            f'<div class="progress-bar" style="width:{c["pct"]}%">{c["pct"]}%</div>'
+            f'</div></td>'
+            f'<td>{c.get("total_leads",0) or 0:,}</td>'
+            f'<td style="color:var(--green);font-weight:500">'
+            f'{c.get("sent",0) or 0:,}</td>'
+            f'<td>{speed}</td>'
+            f'<td class="text-nowrap">{edit_link} {action}</td>'
+            f'</tr>'
+        )
     html += '</tbody></table>'
     return HTMLResponse(html)
 
