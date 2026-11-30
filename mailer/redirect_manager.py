@@ -1,5 +1,6 @@
 import json
 import random
+import re
 import sqlite3
 import threading
 import logging
@@ -19,12 +20,49 @@ API_URL = (
     "https://www.google.com/httpservice/retry/"
     "SearchApiService/GetShortenedKpSharingUrl"
 )
+# Firefox-UA stays close to what Google actually sees from real users. Bump
+# this once a quarter or so — Google downranks ancient UAs with "please
+# update your browser" interstitials before it starts 403-ing.
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:124.0) Gecko/20100101 Firefox/124.0",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:141.0) Gecko/20100101 Firefox/141.0",
     "Accept": "*/*",
     "Accept-Language": "de,en-US;q=0.7,en;q=0.3",
     "Referer": "https://www.google.com/",
 }
+# Headers for the SERP pre-visit — browsers send document-level accepts
+# here, not the API-level "*/*". Keeping the pattern realistic means the
+# pre-visit itself doesn't get soft-blocked.
+SERP_HEADERS = {
+    "User-Agent": HEADERS["User-Agent"],
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": HEADERS["Accept-Language"],
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+    "DNT": "1",
+}
+
+# Last-resort fallback tokens — used only if we can't scrape fresh ones.
+# When these also stop working the generator still fails cleanly instead
+# of raising inside the pre-visit.
+_FALLBACK_TOKENS = {
+    "sca_esv": "2f77f72a12157cd0",
+    "hs": "VrYp",
+    "opi": "89978449",
+}
+# Recognised shapes of sca_esv / hs inside a SERP response. Order matters:
+# richer patterns first so we don't accidentally capture a prefix.
+_SCA_ESV_PATTERNS = [
+    re.compile(r"sca_esv=([a-f0-9]{8,32})"),
+    re.compile(r'"sca_esv"\s*:\s*"([a-f0-9]{8,32})"'),
+    re.compile(r'sca_esv\\?":\\?"([a-f0-9]{8,32})'),
+]
+_HS_PATTERNS = [
+    re.compile(r'"hs"\s*:\s*"([A-Za-z0-9+/=_-]{3,16})"'),
+    re.compile(r"[?&]hs=([A-Za-z0-9+/=_-]{3,16})"),
+]
 
 
 def _normalize_proxy(raw: str) -> Optional[str]:
@@ -147,32 +185,113 @@ class RedirectManager:
         print(f"  Redirect pool: {self.pool_size} links")
 
     @staticmethod
+    def _scrape_tokens(session, proxies=None) -> dict:
+        """Hit the real Google SERP once so the session picks up NID/CONSENT
+        cookies, then pull the current sca_esv and hs out of the HTML.
+
+        Returns {'sca_esv': ..., 'hs': ...} on success, {} if Google served
+        a captcha / sorry page / timed out / the regex didn't match. The
+        caller falls back to _FALLBACK_TOKENS in that case.
+        """
+        try:
+            resp = session.get(
+                "https://www.google.com/search",
+                params={"q": "wetter", "hl": "de"},
+                headers=SERP_HEADERS,
+                timeout=15,
+                proxies=proxies,
+                allow_redirects=True,
+            )
+        except Exception as e:
+            logger.warning("share.google token-scrape network error: %s", e)
+            return {}
+        if resp.status_code != 200:
+            logger.warning("share.google token-scrape HTTP %s "
+                           "(sorry page / captcha / rate-limit)",
+                           resp.status_code)
+            return {}
+        html = resp.text
+        # Google's /sorry/index page also returns 200 — detect it.
+        if "/sorry/index" in resp.url or "unusual traffic" in html[:5000]:
+            logger.warning("share.google token-scrape landed on /sorry")
+            return {}
+        out = {}
+        for p in _SCA_ESV_PATTERNS:
+            m = p.search(html)
+            if m:
+                out["sca_esv"] = m.group(1)
+                break
+        for p in _HS_PATTERNS:
+            m = p.search(html)
+            if m:
+                out["hs"] = m.group(1)
+                break
+        if "sca_esv" not in out:
+            logger.warning("share.google token-scrape: no sca_esv in SERP "
+                           "(Google HTML shape changed?)")
+        return out
+
+    @staticmethod
     def _generate_one(target_url: str, proxy: str = "") -> Optional[str]:
         """Generate a share.google link. If `proxy` is set (SOCKS5 or
         HTTP URL like `socks5://user:pass@host:port` or `http://host:port`),
-        the API call goes through it."""
-        reqpld = json.dumps([[[target_url], 1, None, None, None, None, 35]])
-        params = {
-            "sca_esv": "2f77f72a12157cd0",
-            "client": "firefox-b-d",
-            "hs": "VrYp",
-            "reqpld": reqpld,
-            "msc": "gwsrpc",
-            "opi": "89978449",
-        }
-        kwargs = {"params": params, "headers": HEADERS, "timeout": 20}
+        both the SERP pre-visit and the API call go through it.
+
+        Strategy — three-stage fallback:
+          1. Open a session, pre-visit google.com/search so the session
+             picks up cookies and we can regex out the current sca_esv/hs.
+          2. API call with the fresh tokens through the same session so
+             the cookies travel with it.
+          3. On 403: force a token re-scrape and retry once. If that still
+             returns 403 we're out of lives for this request.
+        """
+        if not HAS_REQUESTS:
+            logger.error("requests not installed — share.google generator disabled")
+            return None
+
+        proxies = None
         if proxy and proxy.strip():
             p = _normalize_proxy(proxy.strip())
             if p:
-                kwargs["proxies"] = {"http": p, "https": p}
-        try:
-            resp = _requests.get(API_URL, **kwargs)
+                proxies = {"http": p, "https": p}
+
+        session = _requests.Session()
+
+        def _call(tokens: dict) -> Optional[str]:
+            reqpld = json.dumps([[[target_url], 1, None, None, None, None, 35]])
+            params = {
+                "sca_esv": tokens.get("sca_esv", _FALLBACK_TOKENS["sca_esv"]),
+                "client": "firefox-b-d",
+                "hs": tokens.get("hs", _FALLBACK_TOKENS["hs"]),
+                "reqpld": reqpld,
+                "msc": "gwsrpc",
+                "opi": _FALLBACK_TOKENS["opi"],
+            }
+            resp = session.get(API_URL, params=params, headers=HEADERS,
+                               timeout=20, proxies=proxies)
             resp.raise_for_status()
             raw = resp.text
             if raw.startswith(")]}'"):
                 raw = raw[4:].strip()
             data = json.loads(raw)
             return data[0][0][0]
+
+        try:
+            tokens = RedirectManager._scrape_tokens(session, proxies=proxies)
+            return _call(tokens)
+        except _requests.HTTPError as http_exc:
+            # 403 is the symptom of stale tokens / missing cookies. One
+            # more try with a fresh session (forces new cookies).
+            if http_exc.response is not None and http_exc.response.status_code == 403:
+                try:
+                    session = _requests.Session()
+                    tokens = RedirectManager._scrape_tokens(session, proxies=proxies)
+                    return _call(tokens)
+                except Exception as exc2:
+                    logger.error("Redirect API 403 after retry: %s", exc2)
+                    return None
+            logger.error("Redirect API error: %s", http_exc)
+            return None
         except Exception as exc:
             logger.error("Redirect API error: %s", exc)
             return None
