@@ -307,6 +307,7 @@ async def save_campaign(request: Request, cid: int,
                         live_html_gen_enabled: int = Form(0),
                         htmlgen_extra_randomize: int = Form(0),
                         htmlgen_shuffle_blocks: int = Form(0),
+                        grammar_smart: int = Form(0),
                         live_primary_color: str = Form(""),
                         live_accent_color: str = Form(""),
                         rotate_subject_pools: str = Form(""),
@@ -326,6 +327,7 @@ async def save_campaign(request: Request, cid: int,
                "live_html_gen_enabled": 1 if live_html_gen_enabled else 0,
                "htmlgen_extra_randomize": 1 if htmlgen_extra_randomize else 0,
                "htmlgen_shuffle_blocks": 1 if htmlgen_shuffle_blocks else 0,
+               "grammar_smart": 1 if grammar_smart else 0,
                "live_primary_color": live_primary_color.strip(),
                "live_accent_color": live_accent_color.strip(),
                "rotate_subject_pools": rotate_subject_pools,
@@ -1195,6 +1197,7 @@ def _run_campaign(db, cid: int):
         live_html_gen = bool(camp.get("live_html_gen_enabled"))
         _extra_random = bool(camp.get("htmlgen_extra_randomize"))
         _shuffle_blocks = bool(camp.get("htmlgen_shuffle_blocks"))
+        _grammar_smart = bool(camp.get("grammar_smart"))
         htmlgen_cfg = None
         htmlgen_base = None
         htmlgen_cache = None
@@ -2004,6 +2007,13 @@ def _run_campaign(db, cid: int):
                 else:
                     html = "<p>Hello {email_user}</p>"
                 html = _process(html, email, sticky_cache)
+
+                # Grammar-Smart (opt-in): nach macro-resolution den ersten
+                # Buchstaben nach einer Anrede klein schreiben, außer wenn's
+                # ein Höflichkeits-Pronomen ist. Reine Regex-Post-Pass.
+                if _grammar_smart:
+                    from mailer.smart_grammar import apply_salutation_lowercase
+                    html = apply_salutation_lowercase(html)
 
                 # === Meta-Rotation: image-mode + link-ref-style ===
                 if _image_modes_rot:

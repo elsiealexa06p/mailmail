@@ -353,6 +353,11 @@ class TransDB:
             # structural signature isn't fixed across every mail of a
             # campaign. Only has an effect when live_html_gen is on too.
             ("trans_campaigns", "htmlgen_shuffle_blocks", "0"),
+            # Grammatik-Smart: lowercase the first letter of the word that
+            # follows a salutation ("Sehr geehrte Damen und Herren, Wir freuen
+            # uns" → "…, wir freuen uns"), keep polite pronouns capitalised.
+            # Runs after macro resolution, before MIME build — opt-in.
+            ("trans_campaigns", "grammar_smart", "0"),
             # Optionale Farb-Overrides für den Live-Gen. Leer = random
             # aus htmlgen/config.yaml Pool. Gesetzt = alle Mails der
             # Kampagne nutzen diese Brand-Farbe konsistent.

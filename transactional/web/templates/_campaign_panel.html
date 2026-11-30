@@ -304,6 +304,27 @@
                         prüfen ob die neuen Reihenfolgen gut aussehen bevor volle Kampagne.
                     </div>
 
+                    <label class="flex items-center gap-sm mt-sm" style="cursor:pointer;font-weight:400;text-transform:none;letter-spacing:0">
+                        <input type="checkbox" name="grammar_smart" value="1"
+                               {{ 'checked' if c.get('grammar_smart') }}>
+                        <span><strong>Grammatik-Smart</strong>
+                        <span class="badge badge-paused" style="margin-left:4px">Test</span>
+                        — Kleinschreibung nach Anrede automatisch korrigieren</span>
+                    </label>
+                    <div class="form-help mb-sm text-xs" style="margin-left:26px">
+                        Pflege deinen <code>{Satz1}</code>-Pool normal mit Groß-Start
+                        (<em>„Wir freuen uns Ihnen mitteilen…"</em>). Steht im fertigen HTML eine
+                        Anrede (<code>Sehr geehrte Damen und Herren,</code> &middot;
+                        <code>Guten Tag Herr Müller,</code> &middot; <code>Hallo Anna,</code>)
+                        direkt davor, wird nur der erste Buchstabe klein gemacht
+                        (<em>„…, wir freuen uns…"</em>). Höflichkeits- und Personal-Pronomen
+                        (<code>Ihr</code>, <code>Ihre</code>, <code>Ihnen</code>, <code>Sie</code>,
+                        <code>Du</code>, <code>Dir</code>, <code>Dein</code>, <code>Euer</code>…)
+                        bleiben immer groß.<br>
+                        <strong>Test-Modus:</strong> einmal in /inboxtest prüfen ob deine
+                        konkreten Pool-Werte sauber umgebogen werden bevor live geschaltet wird.
+                    </div>
+
                     <label class="flex items-center gap-sm" style="cursor:pointer;font-weight:400;text-transform:none;letter-spacing:0">
                         <input type="checkbox" name="assembly_mode_enabled" value="1"
                                {{ 'checked' if c.get('assembly_mode_enabled') }}>
