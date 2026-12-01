@@ -651,7 +651,12 @@ class TransDB:
     def delete_smtp_list(self, lid: int):
         c = self._conn()
         c.execute("DELETE FROM trans_smtps WHERE list_id=?", (lid,))
-        c.execute("UPDATE trans_campaigns SET smtp_list_id=0 WHERE smtp_list_id=?", (lid,))
+        # Set FK to NULL — not 0. ID 0 doesn't exist in trans_smtp_lists,
+        # so the previous "SET smtp_list_id=0" raised a FOREIGN KEY
+        # constraint failure before the list could be deleted. Code that
+        # reads this column uses `if not smtp_list_id` / `.get(..., 0)`,
+        # so None behaves like 0 at every call site.
+        c.execute("UPDATE trans_campaigns SET smtp_list_id=NULL WHERE smtp_list_id=?", (lid,))
         c.execute("DELETE FROM trans_smtp_lists WHERE id=?", (lid,))
         c.commit()
 
@@ -793,7 +798,8 @@ class TransDB:
     def delete_lead_list(self, lid: int):
         c = self._conn()
         c.execute("DELETE FROM trans_leads WHERE list_id=?", (lid,))
-        c.execute("UPDATE trans_campaigns SET lead_list_id=0 WHERE lead_list_id=?", (lid,))
+        # Same FK fix as delete_smtp_list — NULL, not 0.
+        c.execute("UPDATE trans_campaigns SET lead_list_id=NULL WHERE lead_list_id=?", (lid,))
         c.execute("DELETE FROM trans_lead_lists WHERE id=?", (lid,))
         c.commit()
 
