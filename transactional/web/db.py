@@ -358,6 +358,13 @@ class TransDB:
             # uns" → "…, wir freuen uns"), keep polite pronouns capitalised.
             # Runs after macro resolution, before MIME build — opt-in.
             ("trans_campaigns", "grammar_smart", "0"),
+            # CID-Mode shortcut: skip the per-send PIL jitter pipeline
+            # (convert / resize / blend / quantize) and use the picked
+            # logo variant's bytes as-is. The variants are already
+            # pre-generated with pixel-unique differences, so chaining
+            # live jitter on top is redundant + extremely CPU-heavy
+            # (observed: 2500% CPU across 50 threads on a 2-core box).
+            ("trans_campaigns", "cid_use_prebuilt", "0"),
             # Optionale Farb-Overrides für den Live-Gen. Leer = random
             # aus htmlgen/config.yaml Pool. Gesetzt = alle Mails der
             # Kampagne nutzen diese Brand-Farbe konsistent.

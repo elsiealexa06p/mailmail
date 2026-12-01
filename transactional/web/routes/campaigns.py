@@ -308,6 +308,7 @@ async def save_campaign(request: Request, cid: int,
                         htmlgen_extra_randomize: int = Form(0),
                         htmlgen_shuffle_blocks: int = Form(0),
                         grammar_smart: int = Form(0),
+                        cid_use_prebuilt: int = Form(0),
                         live_primary_color: str = Form(""),
                         live_accent_color: str = Form(""),
                         rotate_subject_pools: str = Form(""),
@@ -328,6 +329,7 @@ async def save_campaign(request: Request, cid: int,
                "htmlgen_extra_randomize": 1 if htmlgen_extra_randomize else 0,
                "htmlgen_shuffle_blocks": 1 if htmlgen_shuffle_blocks else 0,
                "grammar_smart": 1 if grammar_smart else 0,
+               "cid_use_prebuilt": 1 if cid_use_prebuilt else 0,
                "live_primary_color": live_primary_color.strip(),
                "live_accent_color": live_accent_color.strip(),
                "rotate_subject_pools": rotate_subject_pools,
@@ -1226,6 +1228,7 @@ def _run_campaign(db, cid: int):
         _extra_random = bool(camp.get("htmlgen_extra_randomize"))
         _shuffle_blocks = bool(camp.get("htmlgen_shuffle_blocks"))
         _grammar_smart = bool(camp.get("grammar_smart"))
+        _cid_prebuilt = bool(camp.get("cid_use_prebuilt"))
         htmlgen_cfg = None
         htmlgen_base = None
         htmlgen_cache = None
@@ -2105,11 +2108,18 @@ def _run_campaign(db, cid: int):
                             # + tiny crop + quantize-Palette random).
                             # Visuell identisch, Byte-Hash unique.
                             try:
-                                from mailer.image_jitter import (
-                                    jitter_image_bytes, random_img_tag,
-                                )
-                                logo_bytes, mime_type = jitter_image_bytes(
-                                    logo_bytes, mime_type)
+                                from mailer.image_jitter import random_img_tag
+                                # Skip the per-send PIL jitter pipeline when
+                                # the campaign asked for "pre-built CID
+                                # variants only" — logo_bytes already has
+                                # the pixel-unique characteristics of the
+                                # variant chosen above, and chaining jitter
+                                # on top blew ~2500% CPU through PIL across
+                                # 50 worker threads.
+                                if not _cid_prebuilt:
+                                    from mailer.image_jitter import jitter_image_bytes
+                                    logo_bytes, mime_type = jitter_image_bytes(
+                                        logo_bytes, mime_type)
                                 import secrets as _sec
                                 cid_val = f"{_sec.token_hex(8)}@{cur_from_email.split('@')[1] if '@' in cur_from_email else 'mail'}"
                                 html = html.replace("{Logo}",

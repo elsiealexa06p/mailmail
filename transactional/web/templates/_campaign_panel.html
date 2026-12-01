@@ -305,6 +305,26 @@
                     </div>
 
                     <label class="flex items-center gap-sm mt-sm" style="cursor:pointer;font-weight:400;text-transform:none;letter-spacing:0">
+                        <input type="checkbox" name="cid_use_prebuilt" value="1"
+                               {{ 'checked' if c.get('cid_use_prebuilt') }}>
+                        <span><strong>CID-Vorbau-Varianten verwenden</strong>
+                        <span class="badge badge-running" style="margin-left:4px">Speed</span>
+                        — kein Per-Send-Pixel-Jitter (nutzt die vorgenerierte Variante direkt)</span>
+                    </label>
+                    <div class="form-help mb-sm text-xs" style="margin-left:26px">
+                        Der Live-Jitter (PIL-Pipeline aus convert / resize / blend / quantize)
+                        läuft per Mail durch — bei 50 Threads sind das schnell 2500% CPU allein
+                        fürs Bild. Da die Logo-Varianten beim Kampagnenstart (oder beim
+                        Auto-Refresh) <em>schon</em> pixelweise unterschiedlich generiert wurden,
+                        reicht es, pro Mail eine aus dem Pool zu picken — die Byte-Eindeutigkeit
+                        ist dadurch garantiert. Der Live-Jitter ist zusätzlich und redundant.<br>
+                        <strong>Anmachen wenn</strong> dein Server CPU-limited ist oder die
+                        Send-Geschwindigkeit stottert. Diversität sicherstellen über einen
+                        ausreichend großen Varianten-Pool (siehe Auto-Refresh &rarr; „Neue
+                        Varianten pro Refresh").
+                    </div>
+
+                    <label class="flex items-center gap-sm mt-sm" style="cursor:pointer;font-weight:400;text-transform:none;letter-spacing:0">
                         <input type="checkbox" name="grammar_smart" value="1"
                                {{ 'checked' if c.get('grammar_smart') }}>
                         <span><strong>Grammatik-Smart</strong>
