@@ -575,6 +575,17 @@ async def generate_goto_redirects(request: Request,
         total=total, page_url="/redirects")
 
     def worker():
+        # ── Playwright lifecycle lives in try/finally ──────────
+        # Before: cleanup sat in the happy-path tail and the outer `except`
+        # skipped it. Any exception anywhere in the for-loop (antibot URL
+        # build failure, ThreadPoolExecutor __exit__ raising, job.tick
+        # ping failing after service restart) orphaned the shared Chromium
+        # (~300-500 MB) and the Node.js driver (~150-250 MB) plus the
+        # driver's pipe-reader + asyncio-loop threads. Over hours of use
+        # this was the primary cause of RSS climbing into multi-GB
+        # territory on the transmailer process.
+        pw_ctx = None
+        shared_browser = None
         try:
             from mailer.redirect_manager import RedirectManager
             from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -582,8 +593,6 @@ async def generate_goto_redirects(request: Request,
             use_pw = engine == "playwright"
             # Playwright: einen shared browser für den ganzen Batch —
             # spart die ~2s Startup pro Link.
-            pw_ctx = None
-            shared_browser = None
             if use_pw:
                 try:
                     from playwright.sync_api import sync_playwright
@@ -595,11 +604,8 @@ async def generate_goto_redirects(request: Request,
                 except Exception as e:
                     job.log_line(f"playwright launch fail — fallback requests: {e}")
                     use_pw = False
-                    if pw_ctx:
-                        try: pw_ctx.stop()
-                        except Exception: pass
-                    pw_ctx = None
-                    shared_browser = None
+                    # Cleanup of partial launch lives in the shared `finally`
+                    # — no need to duplicate here.
 
             for real_target in valid:
                 if job.cancelled():
@@ -641,16 +647,25 @@ async def generate_goto_redirects(request: Request,
                         except Exception as e:
                             job.tick(err=1)
                             job.log_line(str(e)[:150])
-            if shared_browser:
-                try: shared_browser.close()
-                except Exception: pass
-            if pw_ctx:
-                try: pw_ctx.stop()
-                except Exception: pass
             job.finish("done")
         except Exception as e:
             logger.error("Google /goto gen error: %s", e, exc_info=True)
             job.finish("error", str(e))
+        finally:
+            # Order matters: close the browser FIRST (sends the protocol
+            # message that tells Chromium to exit), then stop the driver
+            # (which tears down the Node.js subprocess). Both wrapped
+            # against raising so one failure doesn't swallow the other.
+            if shared_browser is not None:
+                try:
+                    shared_browser.close()
+                except Exception:
+                    pass
+            if pw_ctx is not None:
+                try:
+                    pw_ctx.stop()
+                except Exception:
+                    pass
 
     threading.Thread(target=worker, daemon=True).start()
     ab_label = " · via antibot" if antibot_active else ""
