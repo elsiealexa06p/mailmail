@@ -1,6 +1,7 @@
 """Transactional Mailer Web — FastAPI + HTMX + Jinja2."""
 import sys
 import os
+import asyncio
 import logging
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -80,8 +81,18 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    yield
-    db.close()
+    # IP-Rotation Klicker: alle 30s checken, welcher Proxy dran ist.
+    from .proxy_rotator import scheduler_loop
+    rotator_task = asyncio.create_task(scheduler_loop(db))
+    try:
+        yield
+    finally:
+        rotator_task.cancel()
+        try:
+            await rotator_task
+        except (asyncio.CancelledError, Exception):
+            pass
+        db.close()
 
 app = FastAPI(title="Transactional Mailer", lifespan=lifespan)
 app.state.db = db

@@ -22,6 +22,9 @@
             <span class="ml-auto flex gap-sm items-center">
                 <span class="badge badge-{{ 'running' if p.proxy_type == 'pool' else 'info' }}">{{ p.proxy_type }}</span>
                 <span class="text-xs muted">{{ p.value.splitlines()|length }} Zeile(n)</span>
+                {% if p.rotate_interval_min and p.rotate_url %}
+                <span class="badge badge-success" title="Klicker aktiv">⟳ {{ p.rotate_interval_min }}m</span>
+                {% endif %}
             </span>
         </summary>
         <div class="details-body">
@@ -37,12 +40,38 @@
                 <textarea name="value" rows="4" class="mono text-sm">{{ p.value }}</textarea>
                 <label>Rotation alle N (nur Pool)</label>
                 <input name="rotate_every" type="number" value="{{ p.rotate_every or 0 }}" min="0">
+
+                <fieldset class="mt-md">
+                    <legend>IP-Rotation Klicker</legend>
+                    <label>Rotate-URL (GET)</label>
+                    <input name="rotate_url" value="{{ p.rotate_url or '' }}"
+                           placeholder="https://provider.tld/api/rotate?token=…"
+                           class="mono text-sm">
+                    <label>Intervall</label>
+                    <select name="rotate_interval_min">
+                        {% for m in rotate_interval_choices %}
+                        <option value="{{ m }}" {{ 'selected' if (p.rotate_interval_min or 0) == m }}>
+                            {{ 'aus' if m == 0 else (m ~ ' Min.') }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    {% if p.last_rotated_at %}
+                    <div class="text-xs muted mt-sm">
+                        Letzte Rotation: <strong>{{ p.last_rotated_at }}</strong>
+                        {% if p.last_rotate_status %} · {{ p.last_rotate_status }}{% endif %}
+                    </div>
+                    {% endif %}
+                </fieldset>
+
                 <div class="mt-md">
                     <button class="btn btn-primary btn-sm">Speichern</button>
                 </div>
             </form>
             <div class="mt-sm btn-group">
                 <form method="post" action="/proxies/{{ p.id }}/activate"><button class="btn btn-success btn-sm">Aktivieren</button></form>
+                {% if p.rotate_url %}
+                <form method="post" action="/proxies/{{ p.id }}/rotate-now"><button class="btn btn-info btn-sm">Jetzt rotieren</button></form>
+                {% endif %}
                 <form method="post" action="/proxies/{{ p.id }}/delete" onsubmit="return confirm('Löschen?')"><button class="btn btn-danger btn-sm">Löschen</button></form>
             </div>
         </div>
@@ -68,6 +97,19 @@
             <textarea name="value" rows="4" placeholder="socks5://ip:port:user:pass" class="mono text-sm" required></textarea>
             <label>Rotation alle N (nur Pool)</label>
             <input name="rotate_every" type="number" value="0" min="0">
+
+            <fieldset class="mt-md">
+                <legend>IP-Rotation Klicker (optional, z. B. für LTE-SOCKS)</legend>
+                <label>Rotate-URL (GET)</label>
+                <input name="rotate_url" placeholder="https://provider.tld/api/rotate?token=…" class="mono text-sm">
+                <label>Intervall</label>
+                <select name="rotate_interval_min">
+                    {% for m in rotate_interval_choices %}
+                    <option value="{{ m }}">{{ 'aus' if m == 0 else (m ~ ' Min.') }}</option>
+                    {% endfor %}
+                </select>
+            </fieldset>
+
             <div class="mt-md"><button class="btn btn-primary">Config speichern</button></div>
         </form>
     </div>

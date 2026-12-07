@@ -392,6 +392,13 @@ class TransDB:
             # Sticky: derselbe Wert für alle Vorkommen INNERHALB einer Mail.
             # Für {Name} in From + Signatur konsistent zu halten.
             ("trans_macros", "sticky", "0"),
+            # IP-Rotation Klicker: pro Proxy eine GET-URL hinterlegen,
+            # die alle N Minuten aufgerufen wird. Typischer Use-Case:
+            # LTE-SOCKS mit API-Endpoint für IP-Wechsel.
+            ("trans_proxies", "rotate_url", "''"),
+            ("trans_proxies", "rotate_interval_min", "0"),
+            ("trans_proxies", "last_rotated_at", "''"),
+            ("trans_proxies", "last_rotate_status", "''"),
         ]:
             if tbl in tables:
                 cols = {r[1] for r in c.execute(f"PRAGMA table_info({tbl})").fetchall()}
@@ -1468,12 +1475,24 @@ class TransDB:
 
     # ── Proxies ────────────────────────────────────────────
     def add_proxy(self, name: str, proxy_type: str = "single",
-                  value: str = "", rotate_every: int = 0, user_id: int = 0) -> int:
+                  value: str = "", rotate_every: int = 0,
+                  rotate_url: str = "", rotate_interval_min: int = 0,
+                  user_id: int = 0) -> int:
         c = self._conn()
-        c.execute("INSERT INTO trans_proxies (name,proxy_type,value,rotate_every,user_id) VALUES (?,?,?,?,?)",
-                  (name, proxy_type, value, rotate_every, user_id))
+        c.execute(
+            "INSERT INTO trans_proxies "
+            "(name,proxy_type,value,rotate_every,rotate_url,rotate_interval_min,user_id) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (name, proxy_type, value, rotate_every, rotate_url, rotate_interval_min, user_id),
+        )
         c.commit()
         return c.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+    def get_rotation_due_proxies(self):
+        """Proxies with rotate_interval_min>0 whose last rotation is overdue."""
+        return self._conn().execute(
+            "SELECT * FROM trans_proxies WHERE rotate_interval_min > 0 AND rotate_url <> ''"
+        ).fetchall()
 
     def get_proxies(self, user_id: int = 0) -> list:
         if user_id:
