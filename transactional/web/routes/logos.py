@@ -20,6 +20,66 @@ os.makedirs(VARIANT_DIR, exist_ok=True)
 
 ALLOWED_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
+# Längsseiten-Cap für hochgeladene Logos. Die CID-Attachments rendern
+# im Mail-HTML mit max-height:50px (image_jitter auch nur 30-54 px),
+# 512 lässt 3x retina Headroom und kappt trotzdem ein 1200er-Original
+# auf ~1/5 der Byte-Größe. Pro Mail fällt die CID-Last damit von
+# 60-100 kB auf ~3-8 kB.
+MAX_UPLOAD_DIM = 512
+
+
+def _normalize_upload_bytes(data: bytes, ext: str,
+                            max_dim: int = MAX_UPLOAD_DIM) -> bytes:
+    """Downscale + re-encode an uploaded logo.
+
+    - GIFs passen durch (keine stille Frame-0-Flattening).
+    - Animierte WEBPs passen durch (gleicher Grund).
+    - Bilder, die bereits ≤ max_dim sind, werden nicht neu codiert.
+    - Bei PIL-Fehlern: Warn-Log + Original-Bytes zurück (nie silent-drop).
+    - Falls Re-Encoding *größer* würde: Original behalten.
+    """
+    if ext == ".gif":
+        return data
+    try:
+        import io
+        from PIL import Image
+    except ImportError:
+        logger.warning(
+            "Pillow not installed — logo upload stored at original size "
+            "(%d bytes, ext=%s). Install Pillow to enable auto-resize.",
+            len(data), ext)
+        return data
+    try:
+        img = Image.open(io.BytesIO(data))
+        if getattr(img, "is_animated", False):
+            return data
+        if max(img.width, img.height) <= max_dim:
+            return data
+        if img.mode == "P":
+            img = img.convert("RGBA")
+        elif img.mode not in ("RGB", "RGBA"):
+            img = img.convert("RGB")
+        img.thumbnail((max_dim, max_dim), Image.LANCZOS)
+        buf = io.BytesIO()
+        if ext in (".jpg", ".jpeg"):
+            if img.mode == "RGBA":
+                bg = Image.new("RGB", img.size, (255, 255, 255))
+                bg.paste(img, mask=img.split()[3])
+                img = bg
+            img.save(buf, format="JPEG", quality=85, optimize=True)
+        elif ext == ".webp":
+            img.save(buf, format="WEBP", quality=85, method=6)
+        else:
+            img.save(buf, format="PNG", optimize=True, compress_level=9)
+        out = buf.getvalue()
+        return out if 0 < len(out) < len(data) else data
+    except Exception as e:
+        logger.warning(
+            "Logo upload normalize failed (ext=%s, %d bytes): %s — "
+            "storing original", ext, len(data), e)
+        return data
+
+
 _variant_progress = {"running": False, "done": 0, "total": 0, "count": 0, "error": ""}
 
 
@@ -123,6 +183,7 @@ async def upload_logos(request: Request):
         data = await f.read()
         if not data or len(data) > 5 * 1024 * 1024:
             continue
+        data = _normalize_upload_bytes(data, ext)
         safe = f"{int(time.time())}_{secrets.token_hex(4)}{ext}"
         dest = os.path.join(UPLOAD_DIR, safe)
         with open(dest, "wb") as fh:
