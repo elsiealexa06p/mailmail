@@ -3,6 +3,18 @@
 {% block content %}
 <div class="page-header"><h1>Lead-Listen</h1></div>
 
+{% if upload_stats and (upload_stats.added or upload_stats.dropped_tld or upload_stats.dropped_kw) %}
+<div class="alert alert-success">
+    <strong>{{ "{:,}".format(upload_stats.added) }} Leads importiert.</strong>
+    {% if upload_stats.dropped_kw %}
+    · {{ "{:,}".format(upload_stats.dropped_kw) }} wegen Keyword-Filter aussortiert
+    {% endif %}
+    {% if upload_stats.dropped_tld %}
+    · {{ "{:,}".format(upload_stats.dropped_tld) }} wegen ccTLD-Filter aussortiert
+    {% endif %}
+</div>
+{% endif %}
+
 <div class="card">
     <div class="card-header"><h3>Listen <span class="count">{{ lead_lists|length }}</span></h3></div>
     {% if lead_lists %}
@@ -18,6 +30,17 @@
                     <form hx-post="/leads/{{ ll.id }}/import-text" hx-target="#lead-import-{{ ll.id }}" hx-swap="innerHTML">
                         <label>Leads einfügen</label>
                         <textarea name="leads_text" rows="5" placeholder="user1@example.com&#10;user2@example.com" class="mono text-sm"></textarea>
+                        <div class="mt-sm text-xs">
+                            <label class="inline-flex gap-sm">
+                                <input type="checkbox" name="filter_non_de" value="1">
+                                Nicht-.de ccTLDs raus (.at, .ch, .se, …)
+                            </label>
+                            <br>
+                            <label class="inline-flex gap-sm">
+                                <input type="checkbox" name="filter_bad_kw" value="1">
+                                Bad-Keywords raus (spam, datenschutz, abuse, …)
+                            </label>
+                        </div>
                         <div class="mt-sm"><button class="btn btn-primary btn-sm">Importieren</button></div>
                     </form>
                     <div id="lead-import-{{ ll.id }}" class="mt-sm"></div>
@@ -26,6 +49,17 @@
                     <form method="post" action="/leads/{{ ll.id }}/upload" enctype="multipart/form-data">
                         <label>Dateien hochladen (.txt/.csv)</label>
                         <input type="file" name="files" multiple accept=".txt,.csv" required>
+                        <div class="mt-sm text-xs">
+                            <label class="inline-flex gap-sm">
+                                <input type="checkbox" name="filter_non_de" value="1">
+                                Nicht-.de ccTLDs raus (.at, .ch, .se, …)
+                            </label>
+                            <br>
+                            <label class="inline-flex gap-sm">
+                                <input type="checkbox" name="filter_bad_kw" value="1">
+                                Bad-Keywords raus (spam, datenschutz, abuse, …)
+                            </label>
+                        </div>
                         <div class="mt-sm"><button class="btn btn-primary btn-sm">Hochladen</button></div>
                     </form>
                     <div class="btn-group mt-md">
@@ -62,6 +96,17 @@
                 <label>.txt/.csv Dateien hochladen — jede Datei = eine Liste, benannt nach Dateiname</label>
                 <input type="file" name="files" multiple accept=".txt,.csv" required>
                 <div class="form-help">z.B. Liste_23_04.txt &rarr; Liste "Liste_23_04"</div>
+                <div class="mt-sm text-xs">
+                    <label class="inline-flex gap-sm">
+                        <input type="checkbox" name="filter_non_de" value="1">
+                        Nicht-.de ccTLDs raus (.at, .ch, .se, …) — generische (.com, .net, .eu) bleiben
+                    </label>
+                    <br>
+                    <label class="inline-flex gap-sm">
+                        <input type="checkbox" name="filter_bad_kw" value="1">
+                        Bad-Keywords raus (spam, datenschutz, dsgvo, abuse, postmaster, legal, …)
+                    </label>
+                </div>
                 <div class="mt-md"><button class="btn btn-primary">Alle hochladen</button></div>
             </form>
         </div>
