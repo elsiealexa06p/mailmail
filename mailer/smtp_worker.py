@@ -568,8 +568,16 @@ class _SESConnectionShim:
         else:
             parsed = message_from_string(msg)
 
-        # Subject + From-Display-Name aus dem MIME lesen
-        subject = parsed.get("Subject", "") or ""
+        # Subject + From-Display-Name aus dem MIME lesen.
+        # SES Simple API bekommt Klartext, keine RFC-2047-Encoded-Words —
+        # sonst landet beim Empfänger die rohe "=?utf-8?q?...?="-Kette
+        # oder SES verweigert das Request, weil das gefaltete Subject
+        # noch CR/LF enthält.
+        from email.header import decode_header, make_header
+        try:
+            subject = str(make_header(decode_header(parsed.get("Subject", "") or "")))
+        except Exception:
+            subject = parsed.get("Subject", "") or ""
         from_hdr = parsed.get("From", from_addr) or from_addr
         display_name, from_email = _parse_from_header(from_hdr, fallback=from_addr)
         reply_to = parsed.get("Reply-To", "") or ""

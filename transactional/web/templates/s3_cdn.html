@@ -226,7 +226,7 @@
                     <select multiple name="_logo_multi" size="6"
                             onchange="this.form.logo_ids.value=Array.from(this.selectedOptions).map(o=>o.value).join(',')">
                         {% for l in source_logos %}
-                        <option value="{{ l.id }}">{{ l.filename }}</option>
+                        <option value="{{ l.id }}" title="{{ l.filename }}">Logo #{{ l.id }}</option>
                         {% endfor %}
                     </select>
                     <input type="hidden" name="logo_ids" value="">
@@ -295,7 +295,7 @@
         <tbody>
         {% for u in uploads %}
         <tr>
-            <td>{{ u.filename }}</td>
+            <td title="{{ u.filename }}">Base-Logo #{{ u.id }}</td>
             <td>{{ u.account_name or '—' }}</td>
             <td><span class="badge badge-info">{{ u.variant_count }}</span></td>
             <td class="text-xs muted">{{ u.created_at }}</td>

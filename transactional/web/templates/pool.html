@@ -148,7 +148,7 @@
                     <select multiple name="_multi" size="6"
                             onchange="this.form.logo_ids.value=Array.from(this.selectedOptions).map(o=>o.value).join(',')">
                         {% for l in logos %}
-                        <option value="{{ l.id }}">{{ l.filename }}</option>
+                        <option value="{{ l.id }}" title="{{ l.filename }}">Logo #{{ l.id }}{% if l.group_id %} · Gr {{ l.group_id }}{% endif %}</option>
                         {% endfor %}
                     </select>
                     <input type="hidden" name="logo_ids" value="">

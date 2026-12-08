@@ -67,7 +67,7 @@
     <div class="grid-4 mb-md">
         {% for l in logos %}
         <div class="text-center" style="border:1px solid var(--border-light);border-radius:var(--radius);padding:10px">
-            <img src="{{ l.file_path }}" alt="{{ l.filename }}" style="max-width:120px;max-height:80px;object-fit:contain;margin-bottom:8px">
+            <img src="{{ l.file_path }}" alt="Logo #{{ l.id }}" style="max-width:120px;max-height:80px;object-fit:contain;margin-bottom:8px">
             <div class="text-xs muted text-truncate" title="{{ l.filename }}">Logo #{{ l.id }}</div>
             {% if l.group_id %}
             <div class="mt-xs" style="font-size:10px;color:var(--accent)">

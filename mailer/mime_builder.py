@@ -186,13 +186,24 @@ class MIMEBuilder:
             # control chars so a stray CR/LF can't inject headers.
             cid = cls._sanitize(cid)
             mime_type = cls._sanitize(mime_type) or "application/octet-stream"
+            # Per-send Filename aus dem (ohnehin random generierten)
+            # CID-Local-Part ableiten. Ohne name=/filename= labelt
+            # Thunderbird den Part mit "Teilstück N.<ext>" und viele
+            # Clients (Outlook, TB) promoten die inline CID-Logo-Parts
+            # in die Attachment-Leiste. Weil der CID pro Send random
+            # ist (campaigns.py:2124), bleibt auch der Filename pro
+            # Send einzigartig — kein neuer Spam-Filter-Fingerprint.
+            ext = mimetypes.guess_extension(mime_type) or ".bin"
+            local = cid.split("@", 1)[0] or secrets.token_hex(4)
+            fn_raw = f"logo-{local}{ext}"
+            fn = cls._quote_param(cls._sanitize(fn_raw))
             b64 = base64.b64encode(img_data).decode("ascii")
             b64_lines = "\r\n".join(b64[i:i+76] for i in range(0, len(b64), 76))
             lines += [
-                f"Content-Type: {mime_type}",
+                f'Content-Type: {mime_type}; name="{fn}"',
                 "Content-Transfer-Encoding: base64",
                 f"Content-ID: <{cid}>",
-                "Content-Disposition: inline",
+                f'Content-Disposition: inline; filename="{fn}"',
                 "", b64_lines, "",
             ]
         return lines

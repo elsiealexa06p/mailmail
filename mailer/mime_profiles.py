@@ -129,17 +129,44 @@ def apply_profile(raw_mime: str, profile_name: str, from_email: str = "") -> str
 
 
 def _get_hv(headers, name):
+    # RFC 5322 §2.2.3: Header-Werte dürfen über mehrere Zeilen
+    # gefaltet sein; Folgezeilen beginnen mit WSP (Space/Tab).
+    # Ohne Unfold liefert ein naives .split('\r\n') pro Fold-Teil
+    # einen eigenen Eintrag, und _get_hv fand nur den ERSTEN
+    # =?utf-8?...?=-Chunk eines gefalteten Subjects — der Rest
+    # wurde beim Rebuild (siehe _apply_outlook & Co.) still
+    # verschluckt. Daher Continuation-Lines akkumulieren.
+    prefix = name.lower() + ":"
+    parts, capturing = [], False
     for h in headers:
-        if h.lower().startswith(name.lower() + ":"):
-            return h.split(":", 1)[1].strip()
-    return ""
+        if h.startswith((" ", "\t")):
+            if capturing:
+                parts.append(h.lstrip(" \t"))
+            continue
+        if capturing:
+            break
+        if h.lower().startswith(prefix):
+            parts.append(h.split(":", 1)[1].strip())
+            capturing = True
+    return " ".join(parts)
 
 
 def _get_h(headers, name):
+    # Siehe _get_hv: Folded Headers rekonstruieren, damit der
+    # vollständige Original-Header zurückgegeben wird.
+    prefix = name.lower() + ":"
+    lines, capturing = [], False
     for h in headers:
-        if h.lower().startswith(name.lower() + ":"):
-            return h
-    return None
+        if h.startswith((" ", "\t")):
+            if capturing:
+                lines.append(h)
+            continue
+        if capturing:
+            break
+        if h.lower().startswith(prefix):
+            lines.append(h)
+            capturing = True
+    return "\r\n".join(lines) if lines else None
 
 
 def _replace_bounds(text, gen_func):
