@@ -52,6 +52,11 @@ _DEFAULTS = {
     },
     "layout": None,
     "lighten_amount": 0.85,
+    # Intra-Mail-Dichte-Budget: verhindert dass mehrere "has_bg" /
+    # "border-left" / "dark" / "colored" / "rounded" Blöcke
+    # gleichzeitig in einer Mail landen und sie overloaded wirken
+    # lassen. Siehe engine.DENSITY_BUDGET.
+    "density_constraint": True,
 }
 
 

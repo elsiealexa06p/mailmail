@@ -223,10 +223,65 @@ def _filter_by_theme(variants: list, theme: str, block_name: str) -> list:
     return keep or variants  # fall back rather than fail to generate
 
 
+# Intra-Mail-Dichte-Budget: pro Tag max N Blöcke, die ihn tragen.
+# Grund: unabhängiges Würfeln lässt sonst z.B. 4 farbige Boxen
+# (has_bg) übereinander stapeln oder 3 Vertikal-Balken (border-left)
+# parallel — Mail wirkt "overloaded". Die Budgets hier sind weich:
+# wenn kein konformer Pick in MAX_RETRIES findet, wird gezielt
+# geheilt (überzählige Carrier auf tag-freie Varianten getauscht).
+DENSITY_BUDGET = {
+    "has_bg":      1,  # max 1 Box mit Hintergrund pro Mail
+    "border-left": 1,  # max 1 Vertikal-Akzent
+    "border-top":  1,  # max 1 Horizontal-Trenner-Akzent
+    "dark":        1,  # max 1 dunkle Fläche (Footer ODER Hero)
+    "colored":     2,  # max 2 gefärbte Blöcke insgesamt
+    "rounded":     2,  # max 2 rounded-Elemente
+}
+
+
+def _density_violations(selection: dict) -> dict:
+    """Pro over-budget tag → Liste der block_names die ihn tragen."""
+    out = {}
+    for tag, cap in DENSITY_BUDGET.items():
+        carriers = [bn for bn, v in selection.items() if tag in v["tags"]]
+        if len(carriers) > cap:
+            out[tag] = carriers
+    return out
+
+
+def _density_score(selection: dict) -> int:
+    """Gesamt-Überschuss aller Density-Violations (0 = perfekt)."""
+    return sum(max(0, sum(1 for v in selection.values() if tag in v["tags"]) - cap)
+               for tag, cap in DENSITY_BUDGET.items())
+
+
+def _heal_density(selection: dict, block_variants: dict, theme: str) -> dict:
+    """Letzte Instanz wenn RETRIES kein perfektes Ergebnis fand:
+    tausche überzählige Carrier gezielt auf tag-freie Varianten."""
+    out = dict(selection)
+    for tag, cap in DENSITY_BUDGET.items():
+        carriers = [bn for bn, v in out.items() if tag in v["tags"]]
+        if len(carriers) <= cap:
+            continue
+        # Alle außer cap-vielen rausswappen. Reihenfolge randomisiert
+        # damit nicht immer derselbe Block den Nachteil trägt.
+        random.shuffle(carriers)
+        for bn in carriers[cap:]:
+            pool = block_variants.get(bn, [])
+            if theme:
+                pool = _filter_by_theme(pool, theme, bn) or pool
+            alternates = [v for v in pool if tag not in v["tags"]]
+            if alternates:
+                out[bn] = random.choice(alternates)
+    return out
+
+
 def _pick_blocks(block_variants: dict, disabled: set, constraints: list,
-                  theme: str = "") -> dict:
-    """Pick one variant per enabled block, respecting constraints
-    and (if given) the theme's per-block tag filter."""
+                  theme: str = "", density: bool = True) -> dict:
+    """Pick one variant per enabled block, respecting constraints,
+    (if given) the theme's per-block tag filter, und (standardmäßig)
+    das Intra-Mail-Dichte-Budget."""
+    best_selection, best_score = None, 10**9
     for _ in range(MAX_RETRIES):
         selection = {}
         for block_name, variants in block_variants.items():
@@ -236,9 +291,21 @@ def _pick_blocks(block_variants: dict, disabled: set, constraints: list,
             v = random.choice(pool)
             selection[block_name] = v
 
-        if check_constraints(selection, constraints):
+        if not check_constraints(selection, constraints):
+            continue
+
+        if not density:
             return selection
 
+        score = _density_score(selection)
+        if score == 0:
+            return selection
+        if score < best_score:
+            best_selection, best_score = selection, score
+
+    # Fallback: bestes bisher + gezieltes Heilen der Overshoots.
+    if best_selection is not None:
+        return _heal_density(best_selection, block_variants, theme)
     return selection
 
 
@@ -300,7 +367,11 @@ def generate_one(cfg: dict, base_dir: Path | None = None,
     # colour regions. Can be disabled per config for the old behaviour.
     theme = "" if cfg.get("disable_theme") else _pick_theme(layout)
 
-    selection = _pick_blocks(block_variants, disabled, constraints, theme=theme)
+    # Density-Budget standardmäßig ON; per cfg["density_constraint"]
+    # = False abschaltbar (Kampagnen-Override oder config.yaml).
+    density = cfg.get("density_constraint", True)
+    selection = _pick_blocks(block_variants, disabled, constraints,
+                              theme=theme, density=density)
 
     # Opt-in: break the fixed vertical signature by permuting the four
     # middle rows (satz / hinweis / frist / link). The chosen block
