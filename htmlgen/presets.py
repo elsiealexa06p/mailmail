@@ -1,20 +1,23 @@
 """Style-Preset-Loader für den Live-HTML-Generator.
 
-Ein Preset ist ein fixes Bündel aus Farbpalette + Fonts, das die
-engine statt der globalen Pools nutzt — gegen den "zu wild
-zusammengewürfelt"-Look. Blöcke, Layout und Logo-Variante rotieren
-weiter, nur die Design-Welt bleibt pro Mail konsistent.
+Ein Preset definiert welche Block-VARIANTEN in einer Mail landen
+dürfen — über Tag-Regeln pro Block (allow/forbid-Listen). Farbe
+bleibt Deine Brand-Primary; der Preset steuert nur die strukturelle
+Design-Welt (Minimal vs. Boxed vs. Bold vs. Editorial vs. Dark-Hero).
 
-Preset-Datei: ``htmlgen/presets.yaml`` (siehe dort).
+Preset-Datei: ``htmlgen/presets.yaml``.
 
 Entry-Point in der Engine::
 
     from .presets import apply_preset_to_cfg
     cfg = apply_preset_to_cfg(cfg, cfg.get("preset"), base_dir)
 
-- preset_name leer / ``None`` → Rückgabe ist das Originale cfg.
-- preset_name == ``"random"`` → ein Preset wird pro Call zufällig
-  gezogen (also pro Send ein anderer Look).
+Das Preset legt cfg["_preset_block_rules"] (dict block→
+{allow:set, forbid:set}) und optional cfg["fonts"] an. In
+_pick_blocks greift ein zweiter Filter-Pass auf diese Rules.
+
+- preset_name leer / None → Rückgabe ist das Originale cfg.
+- "random" → pro Call ein zufälliger Preset.
 - unbekannter Name → Warn-Log + Rückgabe des Originals.
 """
 from __future__ import annotations
@@ -24,8 +27,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import yaml
-
-from .colors import lighten_color
 
 log = logging.getLogger("htmlgen.presets")
 
@@ -63,23 +64,27 @@ def list_presets(base_dir: Optional[Path] = None) -> List[Dict[str, str]]:
     return out
 
 
-def _resolve_light_bg(colors: dict, lighten_amount: float) -> None:
-    light = colors.get("light_accent_bg", "auto")
-    if light == "auto":
-        primaries = colors.get("primary", ["#005eb8"])
-        base = primaries[0] if isinstance(primaries, list) else primaries
-        colors["light_accent_bg"] = [lighten_color(base, lighten_amount)]
+def _normalize_rules(block_rules: dict) -> Dict[str, Dict[str, set]]:
+    """YAML-Listen → set() für O(1)-Lookup im Filter."""
+    out = {}
+    for block, rule in (block_rules or {}).items():
+        rule = rule or {}
+        out[block] = {
+            "allow": set(rule.get("allow") or []),
+            "forbid": set(rule.get("forbid") or []),
+        }
+    return out
 
 
 def apply_preset_to_cfg(cfg: dict,
                         preset_name: Optional[str],
                         base_dir: Optional[Path] = None) -> dict:
     """Mergt das gewählte Preset nicht-destruktiv in cfg und gibt
-    die neue cfg zurück. Preset überschreibt ``colors`` und ``fonts``
-    komplett; alle anderen Felder bleiben wie im Original.
+    die neue cfg zurück. Setzt ``_preset_block_rules`` (dict) und
+    optional ``fonts`` (Pool). Farben werden NICHT überschrieben —
+    die Brand-Primary bleibt Primary.
 
-    Das Original-cfg wird NICHT mutiert — der Rückgabewert ist eine
-    flache Kopie mit ersetzten Feldern.
+    Das Original-cfg wird nicht mutiert.
     """
     if not preset_name:
         return cfg
@@ -100,18 +105,15 @@ def apply_preset_to_cfg(cfg: dict,
     preset = presets[chosen_key]
     new_cfg = dict(cfg)
 
-    # Colors: Preset-Werte komplett übernehmen, light_accent_bg "auto"
-    # auflösen gegen den ERSTEN primary des Presets.
-    preset_colors = dict(preset.get("colors") or {})
-    _resolve_light_bg(preset_colors, new_cfg.get("lighten_amount", 0.85))
-    new_cfg["colors"] = preset_colors
+    rules = _normalize_rules(preset.get("block_rules") or {})
+    if rules:
+        new_cfg["_preset_block_rules"] = rules
 
-    # Fonts: Preset-Pool übernehmen; wenn Preset keinen hat, Original behalten.
+    # Optionale Font-Pool-Überschreibung (für Editorial → Serif etc.).
     preset_fonts = preset.get("fonts")
     if preset_fonts:
         new_cfg["fonts"] = list(preset_fonts)
 
-    # Für Logging / nachgelagerte Features (Collision-Check).
     new_cfg["_applied_preset"] = chosen_key
     return new_cfg
 

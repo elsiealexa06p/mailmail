@@ -223,6 +223,29 @@ def _filter_by_theme(variants: list, theme: str, block_name: str) -> list:
     return keep or variants  # fall back rather than fail to generate
 
 
+def _filter_by_preset(variants: list, preset_rules: dict,
+                       block_name: str) -> list:
+    """Wie _filter_by_theme, aber über die cfg["_preset_block_rules"]
+    aus apply_preset_to_cfg(). Fällt still zurück, wenn der Filter den
+    Pool leer räumt — besser ein unpassendes Logo als gar keine Mail.
+    """
+    rule = (preset_rules or {}).get(block_name)
+    if not rule:
+        return variants
+    allow, forbid = rule.get("allow", set()), rule.get("forbid", set())
+
+    def ok(v: dict) -> bool:
+        tags = v["tags"]
+        if forbid and tags & forbid:
+            return False
+        if allow and not (tags & allow):
+            return False
+        return True
+
+    keep = [v for v in variants if ok(v)]
+    return keep or variants
+
+
 # Intra-Mail-Dichte-Budget: pro Tag max N Blöcke, die ihn tragen.
 # Grund: unabhängiges Würfeln lässt sonst z.B. 4 farbige Boxen
 # (has_bg) übereinander stapeln oder 3 Vertikal-Balken (border-left)
@@ -277,17 +300,22 @@ def _heal_density(selection: dict, block_variants: dict, theme: str) -> dict:
 
 
 def _pick_blocks(block_variants: dict, disabled: set, constraints: list,
-                  theme: str = "", density: bool = True) -> dict:
+                  theme: str = "", density: bool = True,
+                  preset_rules: dict | None = None) -> dict:
     """Pick one variant per enabled block, respecting constraints,
-    (if given) the theme's per-block tag filter, und (standardmäßig)
-    das Intra-Mail-Dichte-Budget."""
+    (if given) the theme's per-block tag filter, das Intra-Mail-
+    Dichte-Budget und (optional) die Preset-Block-Rules."""
     best_selection, best_score = None, 10**9
     for _ in range(MAX_RETRIES):
         selection = {}
         for block_name, variants in block_variants.items():
             if block_name in disabled or not variants:
                 continue
-            pool = _filter_by_theme(variants, theme, block_name) if theme else variants
+            pool = variants
+            if theme:
+                pool = _filter_by_theme(pool, theme, block_name)
+            if preset_rules:
+                pool = _filter_by_preset(pool, preset_rules, block_name)
             v = random.choice(pool)
             selection[block_name] = v
 
@@ -370,8 +398,10 @@ def generate_one(cfg: dict, base_dir: Path | None = None,
     # Density-Budget standardmäßig ON; per cfg["density_constraint"]
     # = False abschaltbar (Kampagnen-Override oder config.yaml).
     density = cfg.get("density_constraint", True)
+    preset_rules = cfg.get("_preset_block_rules")
     selection = _pick_blocks(block_variants, disabled, constraints,
-                              theme=theme, density=density)
+                              theme=theme, density=density,
+                              preset_rules=preset_rules)
 
     # Opt-in: break the fixed vertical signature by permuting the four
     # middle rows (satz / hinweis / frist / link). The chosen block

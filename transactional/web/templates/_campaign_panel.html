@@ -284,12 +284,12 @@
                             {% endfor %}
                         </select>
                         <div class="form-help text-xs">
-                            Statt Farben + Fonts frei zu würfeln, nutzt der Live-Gen einen fest
-                            abgestimmten Look (Palette + Font-Pool) pro Mail.
-                            Blöcke, Layout und Logo-Variante rotieren weiter.
-                            Überschreibt <strong>primary</strong>- und <strong>accent</strong>-Farbe
-                            (die Felder oben werden ignoriert, solange ein Preset gewählt ist).
-                            Presets liegen in <code>htmlgen/presets.yaml</code>.
+                            Filtert pro Block welche Varianten überhaupt verwendet werden
+                            (z.B. "Minimal" verbietet Boxen + Vertikal-Balken, "Boxed" erzwingt
+                            abgerundete Kästen, "Editorial" linksbündige Blöcke mit Zeitungs-Look).
+                            <strong>Brand-Primary-Farbe bleibt wirksam</strong> — der Preset
+                            steuert nur die strukturelle Design-Welt. Presets liegen in
+                            <code>htmlgen/presets.yaml</code>.
                         </div>
                     </div>
                     {% endif %}

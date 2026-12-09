@@ -1273,7 +1273,9 @@ def _run_campaign(db, cid: int):
                     # Style-Preset für den Live-Gen (leer = aus;
                     # "random" = pro Send ein anderer; sonst Key aus
                     # htmlgen/presets.yaml). Wird in engine.generate_one
-                    # ausgewertet und mergt Palette + Fonts.
+                    # ausgewertet, filtert pro Block welche Varianten
+                    # erlaubt sind (Minimal/Boxed/Editorial/Bold/Dark-
+                    # Hero). Brand-Primary-Farbe bleibt wirksam.
                     _preset = (camp.get("htmlgen_preset") or "").strip()
                     if _preset:
                         htmlgen_cfg["preset"] = _preset
