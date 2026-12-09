@@ -74,7 +74,17 @@
                 {% for g in logo_groups %}{% if g.id == l.group_id %}{{ g.name }}{% endif %}{% endfor %}
             </div>
             {% endif %}
-            <form method="post" action="/logos/{{ l.id }}/delete" class="mt-xs" onsubmit="return confirm('Löschen?')">
+            <form method="post" action="/logos/{{ l.id }}/color"
+                  class="mt-xs flex items-center gap-xs" style="justify-content:center">
+                <input type="color" name="color" value="{{ l.color or '#808080' }}"
+                       title="Dominante Logo-Farbe (für Header-Collision-Check)"
+                       style="width:28px;height:22px;border:1px solid var(--border-light);padding:0;background:transparent">
+                <button class="btn btn-secondary btn-xs" title="Farbe übernehmen">OK</button>
+            </form>
+            <form method="post" action="/logos/{{ l.id }}/color/auto" class="mt-xs" style="display:inline">
+                <button class="btn btn-secondary btn-xs" title="Farbe aus Bild neu auslesen">Auto</button>
+            </form>
+            <form method="post" action="/logos/{{ l.id }}/delete" class="mt-xs" onsubmit="return confirm('Löschen?')" style="display:inline">
                 <button class="btn btn-danger btn-xs">Löschen</button>
             </form>
         </div>

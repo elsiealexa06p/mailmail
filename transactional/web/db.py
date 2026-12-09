@@ -392,6 +392,12 @@ class TransDB:
             # Sticky: derselbe Wert für alle Vorkommen INNERHALB einer Mail.
             # Für {Name} in From + Signatur konsistent zu halten.
             ("trans_macros", "sticky", "0"),
+            # Logo-Farbe: hex ("#aabbcc") der dominanten Logo-Farbe,
+            # beim Upload per PIL ausgelesen, im UI überschreibbar.
+            # Wird später vom htmlgen für Header-BG-Collision-Check
+            # genutzt: der Renderer swappt zu nah an der Logo-Farbe
+            # liegende Header-Hintergründe auf einen Fallback aus.
+            ("trans_logos", "color", "''"),
             # IP-Rotation Klicker: pro Proxy eine GET-URL hinterlegen,
             # die alle N Minuten aufgerufen wird. Typischer Use-Case:
             # LTE-SOCKS mit API-Endpoint für IP-Wechsel.
@@ -1172,6 +1178,15 @@ class TransDB:
 
     def get_logos_by_group(self, group_id: int) -> list:
         return self._conn().execute("SELECT * FROM trans_logos WHERE group_id=? ORDER BY filename", (group_id,)).fetchall()
+
+    def update_logo(self, lid: int, **kw):
+        if not kw:
+            return
+        c = self._conn()
+        sets = ", ".join(f"{k}=?" for k in kw)
+        c.execute(f"UPDATE trans_logos SET {sets} WHERE id=?",
+                  list(kw.values()) + [lid])
+        c.commit()
 
     def delete_logo(self, lid: int):
         c = self._conn()

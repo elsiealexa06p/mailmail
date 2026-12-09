@@ -1,5 +1,6 @@
 """Logos — upload source logos, generate variants to separate dir, cleanup."""
 import os
+import re
 import time
 import shutil
 import threading
@@ -78,6 +79,57 @@ def _normalize_upload_bytes(data: bytes, ext: str,
             "Logo upload normalize failed (ext=%s, %d bytes): %s — "
             "storing original", ext, len(data), e)
         return data
+
+
+def _extract_dominant_color(data: bytes) -> str:
+    """Hex der dominanten Logo-Farbe oder '' bei Fehler.
+
+    Ignoriert Transparenz und nahezu-Weiß / nahezu-Schwarz (Rand +
+    Hintergrund), nimmt dann die häufigste verbleibende Farbe aus
+    einer stark reduzierten Palette. Das trifft bei typischen
+    Firmenlogos gut die Markenfarbe; bei bunten Icons bitte per
+    UI-Picker überschreiben.
+    """
+    try:
+        import io
+        from PIL import Image
+    except ImportError:
+        return ""
+    try:
+        img = Image.open(io.BytesIO(data))
+        if img.mode != "RGBA":
+            img = img.convert("RGBA")
+        w, h = img.size
+        # Thumbnail macht quantize schnell und glättet 1-Pixel-Rauschen.
+        if max(w, h) > 128:
+            img.thumbnail((128, 128), Image.LANCZOS)
+        rgba = list(img.getdata())
+        buckets = {}
+        for r, g, b, a in rgba:
+            if a < 128:
+                continue  # transparenter Pixel
+            mx, mn = max(r, g, b), min(r, g, b)
+            # Weiß, Hellgrau, Schwarz, Dunkelgrau überspringen —
+            # der Logo-Hintergrund und Outlines sollen die
+            # Markenfarbe nicht dominieren.
+            if mx > 240 and mn > 220:
+                continue
+            if mx < 25:
+                continue
+            # Grob bucketn (16er-Raster) für stabile Mehrheiten.
+            key = (r >> 4, g >> 4, b >> 4)
+            buckets[key] = buckets.get(key, 0) + 1
+        if not buckets:
+            return ""
+        (br, bg, bb), _ = max(buckets.items(), key=lambda kv: kv[1])
+        # Zurück auf Mitte der 16er-Buckets.
+        r = (br << 4) | 0x08
+        g = (bg << 4) | 0x08
+        b = (bb << 4) | 0x08
+        return f"#{r:02x}{g:02x}{b:02x}"
+    except Exception as e:
+        logger.warning("dominant-color extract failed: %s", e)
+        return ""
 
 
 _variant_progress = {"running": False, "done": 0, "total": 0, "count": 0, "error": ""}
@@ -188,7 +240,10 @@ async def upload_logos(request: Request):
         dest = os.path.join(UPLOAD_DIR, safe)
         with open(dest, "wb") as fh:
             fh.write(data)
-        db.add_logo(f.filename, f"/static/uploads/logos/{safe}", uid, group_id)
+        lid = db.add_logo(f.filename, f"/static/uploads/logos/{safe}", uid, group_id)
+        color = _extract_dominant_color(data)
+        if color:
+            db.update_logo(lid, color=color)
     return RedirectResponse("/logos", status_code=303)
 
 
@@ -521,3 +576,36 @@ async def list_variant_files(request: Request, group_id: int = 0):
         f'{len(files)} variant(s) in <code>{escape(label)}</code> — click any tile to download.</div>'
         f'{grid}</div>'
     )
+
+
+_HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+@router.post("/logos/{lid}/color")
+async def set_logo_color(request: Request, lid: int, color: str = Form("")):
+    """Dominante Logo-Farbe manuell setzen oder zurücksetzen.
+
+    Leer / ungültig → '' speichern (Collision-Check wird dann für
+    dieses Logo übersprungen).
+    """
+    db = request.app.state.db
+    color = color.strip().lower()
+    if color and not _HEX_RE.match(color):
+        color = ""
+    db.update_logo(lid, color=color)
+    return RedirectResponse("/logos", status_code=303)
+
+
+@router.post("/logos/{lid}/color/auto")
+async def auto_logo_color(request: Request, lid: int):
+    """Logo-Farbe aus der Bilddatei neu extrahieren."""
+    db = request.app.state.db
+    row = db._conn().execute("SELECT * FROM trans_logos WHERE id=?", (lid,)).fetchone()
+    if row:
+        abs_path = _resolve_path(dict(row).get("file_path", ""))
+        if os.path.isfile(abs_path):
+            with open(abs_path, "rb") as fh:
+                data = fh.read()
+            color = _extract_dominant_color(data)
+            db.update_logo(lid, color=color)
+    return RedirectResponse("/logos", status_code=303)
