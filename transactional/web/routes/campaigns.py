@@ -1408,6 +1408,7 @@ def _run_campaign(db, cid: int):
         logo_cdn_urls = []
         logo_group_id = 0
         group_logos_for_freshness = []   # source logos so freshness can re-derive
+        _logo_colors: list[str] = []     # Phase 3: dominant logo colors for collision check
         _group_variant_dir = None        # only defined when image_enabled
         if cfg.get("image_enabled"):
             import glob
@@ -1439,6 +1440,24 @@ def _run_campaign(db, cid: int):
                     group_logos_for_freshness = [dict(l) for l in db.get_logos_by_group(logo_group_id)]
                 except Exception:
                     group_logos_for_freshness = []
+                # Phase 3 Logo-Collision-Check: alle gespeicherten
+                # dominanten Farben der Gruppe sammeln. trans_logos.color
+                # ist das beim Upload per PIL extrahierte Hex (im UI
+                # überschreibbar). Leere Strings = unbekannt, raus.
+                # Pro Send wird darunten (siehe _hg_cfg-Block) ein
+                # Wert gezogen und an die htmlgen-Engine durchgereicht,
+                # die {pc} und {footer_bg} gegen diesen Wert filtert.
+                # Caveat: das Variant-Filename trägt keine Origin-ID
+                # (logos.py:361 + freshness.py:156 nutzen beide
+                # counter-basierte Namen) — bei N>1 Logos mit
+                # unterschiedlichen Farben ist der Sample eine
+                # Pool-Approximation. Deferred für später: DB-Zeile
+                # pro Variante mit FK auf Source-Logo.
+                _logo_colors = [
+                    (g.get("color") or "").strip()
+                    for g in group_logos_for_freshness
+                    if (g.get("color") or "").strip()
+                ]
 
             if not logo_variants:
                 variant_files = sorted(glob.glob(os.path.join(VARIANT_DIR, "v_*")))
@@ -2016,7 +2035,7 @@ def _run_campaign(db, cid: int):
                         # Struktur-Signatur. Alles als cfg-copy, damit die
                         # Kampagnen-Config nicht persistent verändert wird.
                         _hg_cfg = htmlgen_cfg
-                        if _extra_random or _shuffle_blocks:
+                        if _extra_random or _shuffle_blocks or _logo_colors:
                             _hg_cfg = dict(htmlgen_cfg)
                             if _extra_random:
                                 _hg_cfg["blocks"] = dict(htmlgen_cfg.get("blocks", {}))
@@ -2026,6 +2045,14 @@ def _run_campaign(db, cid: int):
                                     _hg_cfg["blocks"]["hinweis"] = False
                             if _shuffle_blocks:
                                 _hg_cfg["shuffle_middle_blocks"] = True
+                            if _logo_colors:
+                                # Phase 3: dominante Logo-Farbe für den
+                                # Collision-Check in htmlgen weitergeben.
+                                # Nur top-level Key — inner 'colors' dict
+                                # wird nicht mutiert, der shallow-copy
+                                # ist damit safe (htmlgen_cfg bleibt
+                                # sauber für den nächsten Send).
+                                _hg_cfg["_logo_color"] = random.choice(_logo_colors)
                         html = htmlgen_generate_one(_hg_cfg, htmlgen_base,
                                                      _cache=htmlgen_cache)
                         # Post-Render Placeholder-Twists (pre-_process, damit

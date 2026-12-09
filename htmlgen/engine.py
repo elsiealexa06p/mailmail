@@ -385,6 +385,21 @@ def generate_one(cfg: dict, base_dir: Path | None = None,
     if not pick_from:
         raise FileNotFoundError("No layouts found")
 
+    # Phase 3 Logo-Collision-Check (safety-net, unabhängig von ΔRGB).
+    # cfg['_logo_color'] ist gesetzt, sobald irgendein Logo der Gruppe
+    # eine dominante Farbe gespeichert hat — d.h. diese Kampagne cared
+    # über Logo/BG-Kollision. Layouts mit Tag `band` malen {pc}
+    # (banner-top, gradient-header, full-bleed, …) oder {footer_bg}
+    # (logo-band-dark) direkt hinter {BLOCK_LOGO}, und _pick_theme
+    # lockt band-Layouts hart auf 'primary_band' — bringt hier nichts.
+    # Rauswerfen damit das gewählte Logo nie auf einer starken
+    # Farbfläche landet. Fallback auf vollen Pool wenn kein Non-Band
+    # übrig bleibt (cfg['layout'] forciert ein Band-Layout o.ä.).
+    if cfg.get("_logo_color") and len(pick_from) > 1:
+        _non_band = [l for l in pick_from if "band" not in l.get("tags", set())]
+        if _non_band:
+            pick_from = _non_band
+
     layout = random.choice(pick_from)
     blocks_cfg = cfg.get("blocks", {})
     disabled = {name for name, enabled in blocks_cfg.items() if not enabled}
@@ -399,6 +414,22 @@ def generate_one(cfg: dict, base_dir: Path | None = None,
     # = False abschaltbar (Kampagnen-Override oder config.yaml).
     density = cfg.get("density_constraint", True)
     preset_rules = cfg.get("_preset_block_rules")
+
+    # Phase 3 Logo-Collision-Check (safety-net Layer 2): forbid
+    # has_bg Logo-Varianten wenn die Gruppe eine dominante Farbe
+    # trägt. Das sind die 5 Varianten (09, 25, batch3_04, batch3_08,
+    # batch3_10), die {pc} / {light_bg} direkt hinter dem {Logo}
+    # malen. Wird in bestehende Preset-Rules gemerged, damit ein
+    # Preset-eigenes forbid in Kraft bleibt. _filter_by_preset fällt
+    # auf den vollen Pool zurück wenn die gemergte Regel den Pool
+    # leer räumt — selbst ein Preset das nur has_bg-Logo-Varianten
+    # whitelisted rendert noch.
+    if cfg.get("_logo_color"):
+        _logo_rule = dict((preset_rules or {}).get("logo") or {})
+        _logo_rule["forbid"] = set(_logo_rule.get("forbid") or set()) | {"has_bg"}
+        _logo_rule.setdefault("allow", set())
+        preset_rules = dict(preset_rules or {})
+        preset_rules["logo"] = _logo_rule
     selection = _pick_blocks(block_variants, disabled, constraints,
                               theme=theme, density=density,
                               preset_rules=preset_rules)
