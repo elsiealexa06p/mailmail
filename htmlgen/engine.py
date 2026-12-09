@@ -267,6 +267,14 @@ def generate_one(cfg: dict, base_dir: Path | None = None,
 
     Pass _cache=(block_variants, layouts) to skip disk reads.
     """
+    # Style-Preset anwenden (opt-in): wenn cfg["preset"] gesetzt ist,
+    # merge Farben + Fonts aus dem gewählten Preset. "random" zieht
+    # pro Call ein anderes. cfg wird dabei nicht mutiert.
+    preset_name = cfg.get("preset")
+    if preset_name:
+        from .presets import apply_preset_to_cfg
+        cfg = apply_preset_to_cfg(cfg, preset_name, base_dir)
+
     if _cache:
         block_variants, layouts = _cache
     else:

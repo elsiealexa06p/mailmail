@@ -370,6 +370,11 @@ class TransDB:
             # Kampagne nutzen diese Brand-Farbe konsistent.
             ("trans_campaigns", "live_primary_color", "''"),
             ("trans_campaigns", "live_accent_color", "''"),
+            # Style-Preset für den Live-HTML-Gen. Leer = klassisches
+            # Verhalten (globaler Pool). "random" = pro Send ein
+            # anderer Preset. Sonst der konkrete Preset-Key aus
+            # htmlgen/presets.yaml.
+            ("trans_campaigns", "htmlgen_preset", "''"),
             # V1 Meta-Rotation: pro Send unabhängig gewürfelt
             ("trans_campaigns", "rotate_subject_pools", "''"),   # Textarea, Pools durch Leerzeile
             ("trans_campaigns", "rotate_from_name_pools", "''"), # dito für From-Name

@@ -1,0 +1,166 @@
+# Style Presets für den Live-HTML-Generator.
+#
+# Ein Preset bündelt Farben + Fonts zu einer abgestimmten Design-Welt.
+# Statt Layout + Palette + Font unabhängig zu würfeln (was die "wild
+# zusammengewürfelt"-Optik erzeugt), zieht die Engine bei aktivem
+# Preset aus EINEM Topf: Palette + Font bleiben pro Mail konsistent,
+# nur Blöcke / Layout / Logo-Variante rotieren weiter.
+#
+# Setzen pro Kampagne im Campaign-Panel ("HTML-Gen Preset" Dropdown).
+# Leer / "" → kein Preset (klassisches Verhalten, global config.yaml).
+# "random"  → pro Send einer der unten gelisteten Presets.
+
+presets:
+
+  corporate_blue:
+    label: "Corporate Blue"
+    description: "Klassisches dunkles Blau, Sans — seriös, B2B-tauglich."
+    colors:
+      primary:
+        - "#005eb8"
+        - "#1a73e8"
+        - "#1976d2"
+        - "#2563eb"
+        - "#0052a3"
+      accent:
+        - "#e67e22"
+        - "#c0392b"
+      footer_bg:
+        - "#2c3e50"
+        - "#1a1a2e"
+      footer_text:
+        - "#cccccc"
+        - "#b0b0b0"
+      light_accent_bg: auto
+    fonts:
+      - "Arial, Helvetica, sans-serif"
+      - "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif"
+      - "Calibri, 'Trebuchet MS', sans-serif"
+
+  corporate_green:
+    label: "Corporate Green"
+    description: "Dunkelgrün, zuverlässig — passt zu Energie, Finanz, Versicherung."
+    colors:
+      primary:
+        - "#0a6b5e"
+        - "#1e7d5a"
+        - "#166a4f"
+        - "#0b7a5c"
+      accent:
+        - "#d35400"
+        - "#c0392b"
+      footer_bg:
+        - "#1b2a28"
+        - "#2c3e50"
+      footer_text:
+        - "#cccccc"
+      light_accent_bg: auto
+    fonts:
+      - "Arial, Helvetica, sans-serif"
+      - "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif"
+
+  warm_minimal:
+    label: "Warm Minimal"
+    description: "Warme Erdtöne, Serif — Hochwertigkeit, Beratung, Kanzlei."
+    colors:
+      primary:
+        - "#8b4513"
+        - "#a0522d"
+        - "#6b4423"
+      accent:
+        - "#b8860b"
+        - "#cd853f"
+      footer_bg:
+        - "#3b2f2a"
+        - "#2c2420"
+      footer_text:
+        - "#d3bba3"
+      light_accent_bg: auto
+    fonts:
+      - "Georgia, serif"
+      - "'Times New Roman', Times, serif"
+
+  mono_noir:
+    label: "Mono Noir"
+    description: "Schwarz-Grau, Helvetica — Luxus, Fashion, Design-Studio."
+    colors:
+      primary:
+        - "#2c2c2c"
+        - "#1a1a1a"
+        - "#333333"
+      accent:
+        - "#dc143c"
+        - "#b71c1c"
+      footer_bg:
+        - "#0f0f0f"
+        - "#1a1a1a"
+      footer_text:
+        - "#aaaaaa"
+      light_accent_bg: auto
+    fonts:
+      - "'Helvetica Neue', Helvetica, Arial, sans-serif"
+      - "Arial, Helvetica, sans-serif"
+
+  trust_red:
+    label: "Trust Red"
+    description: "Gedämpftes Dunkelrot — Mahnung, Rechnung, offizielle Mitteilung."
+    colors:
+      primary:
+        - "#8b0000"
+        - "#b22222"
+        - "#a52a2a"
+      accent:
+        - "#2c3e50"
+        - "#34495e"
+      footer_bg:
+        - "#2c3e50"
+        - "#1a1a2e"
+      footer_text:
+        - "#cccccc"
+      light_accent_bg: auto
+    fonts:
+      - "Arial, Helvetica, sans-serif"
+      - "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif"
+
+  fresh_tech:
+    label: "Fresh Tech"
+    description: "Türkis/Teal, modern — SaaS, Health, Startup."
+    colors:
+      primary:
+        - "#008b8b"
+        - "#0e7a7a"
+        - "#16a085"
+      accent:
+        - "#e67e22"
+        - "#d35400"
+      footer_bg:
+        - "#1a2b2b"
+        - "#2c3e50"
+      footer_text:
+        - "#cccccc"
+      light_accent_bg: auto
+    fonts:
+      - "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif"
+      - "'Helvetica Neue', Helvetica, Arial, sans-serif"
+
+  clean_pastel:
+    label: "Clean Pastel"
+    description: "Zurückhaltend, pastellig — Lifestyle, Beauty, Wellness."
+    colors:
+      primary:
+        - "#7fa6c9"
+        - "#9fb9d5"
+        - "#6b8caf"
+      accent:
+        - "#d4a5a5"
+        - "#c17f7f"
+      footer_bg:
+        - "#3a3a3a"
+        - "#4a4a4a"
+      footer_text:
+        - "#cccccc"
+      light_accent_bg: auto
+    fonts:
+      - "Arial, Helvetica, sans-serif"
+      - "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif"
+      - "Verdana, Geneva, sans-serif"

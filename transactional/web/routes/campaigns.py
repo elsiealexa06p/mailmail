@@ -188,6 +188,13 @@ def _campaign_panel_context(db, uid: int) -> dict:
     """Lookup-Listen die die Edit/Create-Panels brauchen. Separat ausgelagert
     damit die neue /campaigns/{cid}/panel-Route und die /campaigns-Seite
     dieselben Daten liefern ohne Copy-Paste."""
+    try:
+        from pathlib import Path as _Path
+        from htmlgen.presets import list_presets as _list_presets
+        _htmlgen_base = _Path(__file__).resolve().parents[3] / "htmlgen"
+        htmlgen_presets = _list_presets(_htmlgen_base)
+    except Exception:
+        htmlgen_presets = []
     return {
         "smtp_lists":      [dict(sl, count=db.get_smtp_count(sl["id"])) for sl in db.get_smtp_lists(uid)],
         "lead_lists":      [dict(ll, count=db.get_lead_count(ll["id"])) for ll in db.get_lead_lists(uid)],
@@ -195,6 +202,7 @@ def _campaign_panel_context(db, uid: int) -> dict:
         "templates":       [dict(t) for t in db.get_templates(uid)],
         "redirect_pools":  [dict(p, count=db.get_redirect_pool_count(p["id"])) for p in db.get_redirect_pools(uid)],
         "logo_groups":     [dict(g) for g in db.get_logo_groups(uid)],
+        "htmlgen_presets": htmlgen_presets,
     }
 
 
@@ -311,6 +319,7 @@ async def save_campaign(request: Request, cid: int,
                         cid_use_prebuilt: int = Form(0),
                         live_primary_color: str = Form(""),
                         live_accent_color: str = Form(""),
+                        htmlgen_preset: str = Form(""),
                         rotate_subject_pools: str = Form(""),
                         rotate_from_name_pools: str = Form(""),
                         rotate_image_modes: str = Form(""),
@@ -332,6 +341,7 @@ async def save_campaign(request: Request, cid: int,
                "cid_use_prebuilt": 1 if cid_use_prebuilt else 0,
                "live_primary_color": live_primary_color.strip(),
                "live_accent_color": live_accent_color.strip(),
+               "htmlgen_preset": htmlgen_preset.strip(),
                "rotate_subject_pools": rotate_subject_pools,
                "rotate_from_name_pools": rotate_from_name_pools,
                "rotate_image_modes": rotate_image_modes.strip(),
@@ -1260,11 +1270,19 @@ def _run_campaign(db, cid: int):
                             pass
                     if _acc:
                         htmlgen_cfg.setdefault("colors", {})["accent"] = [_acc]
+                    # Style-Preset für den Live-Gen (leer = aus;
+                    # "random" = pro Send ein anderer; sonst Key aus
+                    # htmlgen/presets.yaml). Wird in engine.generate_one
+                    # ausgewertet und mergt Palette + Fonts.
+                    _preset = (camp.get("htmlgen_preset") or "").strip()
+                    if _preset:
+                        htmlgen_cfg["preset"] = _preset
                     htmlgen_cache = _htmlgen_load_all(htmlgen_base)
                     htmlgen_generate_one = _htmlgen_generate_one
                     logger.info(
-                        "Campaign %d: live-html-gen ON (primary=%s accent=%s extra_random=%s)",
+                        "Campaign %d: live-html-gen ON (primary=%s accent=%s preset=%s extra_random=%s)",
                         cid, _prim or "pool", _acc or "pool",
+                        _preset or "off",
                         "on" if _extra_random else "off")
             except Exception as e:
                 logger.warning("Campaign %d: live-html-gen init failed: %s", cid, e)

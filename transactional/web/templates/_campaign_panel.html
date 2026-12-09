@@ -269,6 +269,31 @@
                         </div>
                     </div>
 
+                    {% if htmlgen_presets %}
+                    <div class="mt-sm">
+                        <label class="flex items-center gap-sm" style="font-weight:400;text-transform:none;letter-spacing:0">
+                            <span><strong>Style-Preset</strong>
+                            <span class="badge badge-paused" style="margin-left:4px">Test</span></span>
+                        </label>
+                        <select name="htmlgen_preset" class="mono text-sm">
+                            <option value="" {{ 'selected' if not c.get('htmlgen_preset') }}>— aus (klassische Pools) —</option>
+                            <option value="random" {{ 'selected' if c.get('htmlgen_preset') == 'random' }}>🎲 Zufällig pro Send (alle Presets)</option>
+                            {% for p in htmlgen_presets %}
+                            <option value="{{ p.key }}" {{ 'selected' if c.get('htmlgen_preset') == p.key }}
+                                    title="{{ p.description }}">{{ p.label }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-help text-xs">
+                            Statt Farben + Fonts frei zu würfeln, nutzt der Live-Gen einen fest
+                            abgestimmten Look (Palette + Font-Pool) pro Mail.
+                            Blöcke, Layout und Logo-Variante rotieren weiter.
+                            Überschreibt <strong>primary</strong>- und <strong>accent</strong>-Farbe
+                            (die Felder oben werden ignoriert, solange ein Preset gewählt ist).
+                            Presets liegen in <code>htmlgen/presets.yaml</code>.
+                        </div>
+                    </div>
+                    {% endif %}
+
                     <label class="flex items-center gap-sm mt-sm" style="cursor:pointer;font-weight:400;text-transform:none;letter-spacing:0">
                         <input type="checkbox" name="htmlgen_extra_randomize" value="1"
                                {{ 'checked' if c.get('htmlgen_extra_randomize') }}>
