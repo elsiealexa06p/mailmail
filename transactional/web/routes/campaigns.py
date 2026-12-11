@@ -671,6 +671,16 @@ async def test_send(request: Request, cid: int):
                     link = _append_ref(link, recipient)
                 html = html.replace("{RedirectLink}", link)
 
+            # Safety-Net wie im Produktions-Send-Loop: leere Pool /
+            # fehlende Macros → Buttons würden sonst kaputt rendern.
+            if "{RedirectLink}" in html:
+                html = html.replace("{RedirectLink}", "#")
+            if "{Link}" in html:
+                html = html.replace("{Link}", random.choice((
+                    "Mehr erfahren", "Jetzt ansehen", "Hier klicken",
+                    "Weiter", "Zum Angebot", "Jetzt öffnen",
+                )))
+
             inline_images = None
             if logo_files and "{Logo}" in html:
                 logo_path = random.choice(logo_files)
@@ -2110,6 +2120,21 @@ def _run_campaign(db, cid: int):
                     link = _append_ref(link, email, style=cur_ref_style)
                     html = html.replace("{RedirectLink}", link)
                     cur_subject = cur_subject.replace("{RedirectLink}", link)
+
+                # Safety-Net: wenn der Pool leer ist oder _process den
+                # Button-Text nicht hat auflösen können, würden sonst
+                # `<a href="{RedirectLink}">{Link}</a>` als literale
+                # Platzhalter in der Mail landen — Button sieht kaputt
+                # aus oder zeigt wortwörtlich "Link". Defensiv ersetzen.
+                if "{RedirectLink}" in html:
+                    html = html.replace("{RedirectLink}", "#")
+                    cur_subject = cur_subject.replace("{RedirectLink}", "")
+                if "{Link}" in html:
+                    _default_link_labels = (
+                        "Mehr erfahren", "Jetzt ansehen", "Hier klicken",
+                        "Weiter", "Zum Angebot", "Jetzt öffnen",
+                    )
+                    html = html.replace("{Link}", random.choice(_default_link_labels))
 
                 inline_images = None
                 if "{Logo}" in html:
